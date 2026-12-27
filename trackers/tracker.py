@@ -31,9 +31,9 @@ class Tracker:
 
         detections = self.detect_frame(frames)
         tracks = {
-            'players': [],
-            'referees': [],
-            'balls': []
+            'player': [],
+            'referee': [],
+            'ball': []
         }
         for frame_num, detection in enumerate(detections):
             cls_name = detection.names
@@ -51,25 +51,25 @@ class Tracker:
             #Track the objects in the frame
             detection_with_tracks = self.tracker.update_with_detections(detections_supervision)
 
-            tracks["players"].append({})
-            tracks["referees"].append({})
-            tracks["balls"].append({})
+            tracks["player"].append({})
+            tracks["referee"].append({})
+            tracks["ball"].append({})
 
             for frame_detection in detection_with_tracks:
                 track_id = frame_detection[4]
                 cls_id = frame_detection[3]
                 bbox = frame_detection[0].tolist()  # Convert to list for easier handling
 
-                if cls_id == cls_names_inv['players']:
-                    tracks["players"][frame_num][track_id] = {"bbox": bbox}
-                if cls_id == cls_names_inv['referees']:
-                    tracks["referees"][frame_num][track_id] = {"bbox": bbox}
+                if cls_id == cls_names_inv['player']:
+                    tracks["player"][frame_num][track_id] = {"bbox": bbox}
+                if cls_id == cls_names_inv['referee']:
+                    tracks["referee"][frame_num][track_id] = {"bbox": bbox}
             for frame_detection in detection_with_tracks:
                 cls_id = frame_detection[3]
                 bbox = frame_detection[0].tolist()  # Convert to list for easier handling
 
-                if cls_id == cls_names_inv['balls']:
-                    tracks["balls"][frame_num][1] = {"bbox": bbox}
+                if cls_id == cls_names_inv['ball']:
+                    tracks["ball"][frame_num][1] = {"bbox": bbox}
         if stub_path:
             with open(stub_path, 'wb') as f:
                 pickle.dump(tracks, f)
@@ -122,13 +122,14 @@ class Tracker:
         for frame_num,frame in enumerate(video_frames):
             frame = frame.copy()
 
-            player_dict = tracks['players'][frame_num]
-            ball_dict = tracks['balls'][frame_num]
-            referee_dict = tracks['referees'][frame_num]
+            player_dict = tracks['player'][frame_num]
+            ball_dict = tracks['ball'][frame_num]
+            referee_dict = tracks['referee'][frame_num]
 
             #Draw players
             for track_id,player in player_dict.items():
-                frame = self.draw_ellipse(frame,player['bbox'],(128, 0, 128),track_id)
+                color = player.get('team_color', (255, 0, 0))  # Default to blue if team color is not assigned
+                frame = self.draw_ellipse(frame,player['bbox'],color,track_id)
             #Draw referees
             for track_id,referee in referee_dict.items():
                 frame = self.draw_ellipse(frame,referee['bbox'],(0, 255, 255))
