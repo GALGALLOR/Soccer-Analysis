@@ -3,13 +3,25 @@ import cv2
 from team_assigner.team_assigner import TeamAssigner
 from trackers import Tracker
 from utils import read_video, save_video
+from player_ball_assigner import PlayerBallAssigner
 
 def main():
     #video_frames = read_video("input_videos/vid1.mp4")
     video_frames = read_video("input_videos/KnoxvIC.mp4")
     tracker = Tracker('models/best.pt')
-    tracks = tracker.get_object_tracks(video_frames, read_from_stub=True, stub_path='stubs/track_stubs.pkl')
+    tracks = tracker.get_object_tracks(video_frames, read_from_stub=False, stub_path='stubs/track_stubs_high_cfd.pkl')
 
+    #Assign ball to players who has the ball in the frame
+    player_ball_assigner = PlayerBallAssigner()
+    for frame_num, player_track in enumerate(tracks['players']):
+        ball_bbox = tracks['ball'][frame_num][1]['bbox']
+        assigned_player = player_ball_assigner.assign_ball_to_players(ball_bbox, player_track)
+        if assigned_player !=-1:
+            tracks['players'][frame_num][assigned_player]['has_ball'] = True
+
+    #Interpolate Missing Ball Positions
+    tracks['ball'] = tracker.interpolate_ball_positions(tracks['ball'])
+    
     #Assign player teams
     team_assigner = TeamAssigner(team_reassign_every=72) #Default is 120
     

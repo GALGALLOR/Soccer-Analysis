@@ -7,18 +7,31 @@ import numpy as np
 import sys
 sys.path.append('../')
 from utils import get_center_of_bbox, get_bbox_width
+import pandas as pd
+
 
 class Tracker:
     def __init__(self,model_path):
         self.model = YOLO(model_path)
         self.tracker = sv.ByteTrack()
+    def interpolate_ball_positions(self,ball_positions):
+        ball_position = [x.get(1,{}).get('bbox',[]) for x in ball_positions]
+        df = pd.DataFrame(ball_position, columns=['x1', 'y1', 'x2', 'y2'])
+
+        # Interpolate missing values using linear interpolation
+        df_interpolated = df.interpolate(method='linear', limit_direction='both')
+        df_interpolated = df_interpolated.bfill()
+
+        ball_positions_interpolated = [{1:{'bbox':x}} for x in df_interpolated.to_numpy().tolist()]
+        return ball_positions_interpolated
+
     def detect_frame(self,frames):
         batch_size=20
         detections = []
 
         for i in range(0, len(frames), batch_size):
             batch_frames = frames[i:i + batch_size]
-            results = self.model.predict(batch_frames)
+            results = self.model.predict(batch_frames,conf=0.5)
             detections+=results
         
         return detections
@@ -43,7 +56,7 @@ class Tracker:
             detections_supervision = sv.Detections.from_ultralytics(detection)
 
             #Convert GoalKeeper to Player object
-            print(cls_name)
+            #print(cls_name)
             for obj_id,cls_id in enumerate(detections_supervision.class_id):
                 if cls_name[cls_id] == 'goalkeeper':
                     detections_supervision.class_id[obj_id] = cls_names_inv['player']
@@ -118,6 +131,7 @@ class Tracker:
 
 
     def draw_annotations(self,video_frames, tracks):
+
         output_video_frames = []
         for frame_num,frame in enumerate(video_frames):
             frame = frame.copy()
@@ -130,6 +144,10 @@ class Tracker:
             for track_id,player in player_dict.items():
                 color = player.get('team_color', (255, 0, 0))  # Default to blue if team color is not assigned
                 frame = self.draw_ellipse(frame,player['bbox'],color,track_id)
+
+                if player.get('has_ball', False):
+                    frame = self.draw_triangle(frame,player['bbox'],(0, 0, 255))
+                    
             #Draw referees
             for track_id,referee in referee_dict.items():
                 frame = self.draw_ellipse(frame,referee['bbox'],(0, 255, 255))
