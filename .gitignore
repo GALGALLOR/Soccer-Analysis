@@ -24,3 +24,6 @@ input_videos/*.mp4
 models/*.pt
 output_videos/*
 stubs/*.pkl
+
+# Private social video scripts, clips and exports
+/media-studio/
