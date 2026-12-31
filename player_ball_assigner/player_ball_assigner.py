@@ -17,8 +17,8 @@ class PlayerBallAssigner:
 
         for player_id, player_bbox in player_bboxes.items():
             player_center = player_bbox['bbox']
-            distance_left = measure_distance((ball_center[0], ball_center[1]), (player_center[0], player_center[1]))
-            distance_right = measure_distance((ball_center[0], ball_center[1]), (player_center[0], player_center[1]))
+            distance_left = measure_distance((player_center[0], player_center[-1]), ball_center)
+            distance_right = measure_distance((player_center[2], player_center[-1]), ball_center)
             distance = min(distance_left, distance_right)
 
             if distance <= self.max_distance:
