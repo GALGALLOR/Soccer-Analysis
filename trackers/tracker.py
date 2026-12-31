@@ -1,3 +1,4 @@
+from itertools import islice
 import cv2
 from ultralytics import YOLO
 import supervision as sv
@@ -16,6 +17,8 @@ class Tracker:
         self.tracker = sv.ByteTrack()
     def interpolate_ball_positions(self,ball_positions):
         ball_position = [x.get(1,{}).get('bbox',[]) for x in ball_positions]
+        if not any(ball_position):
+            return ball_positions
         df = pd.DataFrame(ball_position, columns=['x1', 'y1', 'x2', 'y2'])
 
         # Interpolate missing values using linear interpolation
@@ -25,16 +28,11 @@ class Tracker:
         ball_positions_interpolated = [{1:{'bbox':x}} for x in df_interpolated.to_numpy().tolist()]
         return ball_positions_interpolated
 
-    def detect_frame(self,frames):
-        batch_size=20
-        detections = []
+    def detect_frame(self, frames, batch_size=8):
+        frames = iter(frames)
+        while batch := list(islice(frames, batch_size)):
+            yield from self.model.predict(batch, conf=0.5, verbose=False)
 
-        for i in range(0, len(frames), batch_size):
-            batch_frames = frames[i:i + batch_size]
-            results = self.model.predict(batch_frames,conf=0.5)
-            detections+=results
-        
-        return detections
     def get_object_tracks(self,frames,read_from_stub=False,stub_path=None):
 
         if read_from_stub and stub_path is not None and os.path.exists(stub_path):
@@ -128,34 +126,37 @@ class Tracker:
         cv2.drawContours(frame, [triangle_points], 0, color, cv2.FILLED)
         cv2.drawContours(frame, [triangle_points], 0, (0, 0, 0), 1)
         return frame
+    def draw_rectangle(self, frame, counts, color=(255, 255, 255)):
+        bbox = (1350,850,1900,970)
+        x1, y1, x2, y2 = map(int, bbox)
+        overlay = frame.copy()
+        cv2.rectangle(frame, (x1, y1), (x2, y2), color, -1)
+        alpha = 0.4  # Transparency factor
+        cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
 
+        total = counts[1] + counts[2]
+        for team in (1, 2):
+            share = f'{counts[team] / total:.2%}' if total else '--'
+            cv2.putText(frame, f'Team {team} Possession: {share}',
+                        (x1 + 10, y1 + 50 * team), cv2.FONT_HERSHEY_SIMPLEX,
+                        1, (0, 0, 0), 3)
+        return frame
 
-    def draw_annotations(self,video_frames, tracks):
+    def draw_annotations(self, frame, player_dict, ball_dict, referee_dict, counts):
+        #Draw players
+        for track_id,player in player_dict.items():
+            color = player.get('team_color', (255, 0, 0))  # Default to blue if team color is not assigned
+            frame = self.draw_ellipse(frame,player['bbox'],color,track_id)
 
-        output_video_frames = []
-        for frame_num,frame in enumerate(video_frames):
-            frame = frame.copy()
+            if player.get('has_ball', False):
+                frame = self.draw_triangle(frame,player['bbox'],(0, 0, 255))
 
-            player_dict = tracks['player'][frame_num]
-            ball_dict = tracks['ball'][frame_num]
-            referee_dict = tracks['referee'][frame_num]
+        #Draw referees
+        for track_id,referee in referee_dict.items():
+            frame = self.draw_ellipse(frame,referee['bbox'],(0, 255, 255))
 
-            #Draw players
-            for track_id,player in player_dict.items():
-                color = player.get('team_color', (255, 0, 0))  # Default to blue if team color is not assigned
-                frame = self.draw_ellipse(frame,player['bbox'],color,track_id)
+        #Draw balls
+        for track_id,ball in ball_dict.items():
+            frame = self.draw_triangle(frame,ball['bbox'],(0, 255, 0))
 
-                if player.get('has_ball', False):
-                    frame = self.draw_triangle(frame,player['bbox'],(0, 0, 255))
-                    
-            #Draw referees
-            for track_id,referee in referee_dict.items():
-                frame = self.draw_ellipse(frame,referee['bbox'],(0, 255, 255))
-
-            #Draw balls
-            for track_id,ball in ball_dict.items():
-                frame = self.draw_triangle(frame,ball['bbox'],(0, 255, 0))
-            
-            output_video_frames.append(frame)
-
-        return output_video_frames
+        return self.draw_rectangle(frame, counts)

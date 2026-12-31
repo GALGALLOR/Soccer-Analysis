@@ -1,20 +1,33 @@
 import cv2
 
+
 def read_video(video_path):
     cap = cv2.VideoCapture(video_path)
-    frames = []
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
-        frames.append(frame)
-    cap.release()
-    return frames
+    try:
+        if not cap.isOpened():
+            raise OSError(f"Cannot open {video_path}")
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            yield frame
+    finally:
+        cap.release()
+
 
 def save_video(frames, output_path, fps=24):
-    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-    height, width, _ = frames[0].shape
-    out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
-    for frame in frames:
-        out.write(frame)
-    out.release()
+    out = None
+    try:
+        for frame in frames:
+            if out is None:
+                height, width = frame.shape[:2]
+                out = cv2.VideoWriter(output_path, cv2.VideoWriter_fourcc(*'mp4v'),
+                                      fps, (width, height))
+                if not out.isOpened():
+                    raise OSError(f"Cannot write {output_path}")
+            out.write(frame)
+        if out is None:
+            raise ValueError("No video frames to write")
+    finally:
+        if out is not None:
+            out.release()
