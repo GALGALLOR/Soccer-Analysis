@@ -1,4 +1,5 @@
 from itertools import islice
+from tqdm import tqdm
 import cv2
 from ultralytics import YOLO
 import supervision as sv
@@ -33,9 +34,10 @@ class Tracker:
         while batch := list(islice(frames, batch_size)):
             yield from self.model.predict(batch, conf=0.5, verbose=False)
 
-    def get_object_tracks(self,frames,read_from_stub=False,stub_path=None):
+    def get_object_tracks(self, frames, read_from_stub=False, stub_path=None, frame_count=None):
 
         if read_from_stub and stub_path is not None and os.path.exists(stub_path):
+            print(f"Loading cached tracks from {stub_path}", flush=True)
             with open(stub_path, 'rb') as f:
                 tracks = pickle.load(f)
             return tracks
@@ -46,7 +48,9 @@ class Tracker:
             'referee': [],
             'ball': []
         }
-        for frame_num, detection in enumerate(detections):
+        progress = tqdm(detections, total=frame_count or None, desc="Detecting and tracking",
+                        unit="frame", miniters=1, mininterval=1)
+        for frame_num, detection in enumerate(progress):
             cls_name = detection.names
             cls_names_inv = {v:k for k,v in cls_name.items()}
 
@@ -82,6 +86,7 @@ class Tracker:
                 if cls_id == cls_names_inv['ball']:
                     tracks["ball"][frame_num][1] = {"bbox": bbox}
         if stub_path:
+            print(f"Saving tracks to {stub_path}", flush=True)
             with open(stub_path, 'wb') as f:
                 pickle.dump(tracks, f)
         return tracks
